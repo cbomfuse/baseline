@@ -17,7 +17,7 @@ The case targets file and secret scanners such as CBOMKit-Theia and CBOM-Lens, b
 | `pki/server.crt` | A02 | PEM certificate | TLS server certificate | 1127 | 1 | 0 |
 | `pki/server.key` | A02 | PKCS#1 RSA PRIVATE KEY | TLS server private key | 1675 | 1 | 0 |
 | `pki/server.csr` | A02 | PKCS#10 CERTIFICATE REQUEST | Certificate signing request for the server key | 1045 | 1 | 0 |
-| `pki/fullchain.p7b` | A02 | PKCS#7 certs-only, DER | Server certificate, issuing CA and root CA | 3174 | 3 | 0 |
+| `pki/fullchain.p7b` | A02 | PKCS#7 certs-only, PEM | Server certificate, issuing CA and root CA | 4341 | 3 | 0 |
 | `pki/api.der` | A03 | DER certificate | API endpoint certificate | 583 | 1 | 0 |
 | `pki/api.key` | A03 | PKCS#8 PRIVATE KEY | API endpoint private key | 241 | 1 | 0 |
 | `pki/issuing-ca.crl` | A04 | PEM X509 CRL | CRL of the issuing CA | 503 | 1 | 0 |
@@ -68,7 +68,8 @@ An **occurrence** is one place where an asset is stored: a certificate in a PEM 
 | Field | Convention |
 |---|---|
 | Text files | Line and column (1-based, end exclusive), char and byte offsets of the PEM block (from its BEGIN line to the end of its END line) or of the configuration value |
-| Binary files | Byte range only: the whole file for DER, the certificate's DER inside PKCS#7 and JKS, the encrypted blob for PKCS#12 bags, the AlgorithmIdentifier for PBES2 and MAC parameters |
+| Binary files | Byte range only: the whole file for DER, the certificate's DER inside JKS, the encrypted blob for PKCS#12 bags, the AlgorithmIdentifier for PBES2 and MAC parameters |
+| PEM containers | The certificates of the PEM-armoured PKCS#7 bundle each occur at the span of its one PEM block, because they are not addressable inside the base64 body |
 | Nesting | 0 = object or setting; 1+ = a field inside it (signature algorithm, subject public key, PBES2 parameters). Nested occurrences reuse their container's span and name it in `container` |
 | Encrypted | `true` when the object is stored encrypted and is readable only with the documented password |
 | CycloneDX | `location` is the path relative to this directory; `line` and `offset` (column - 1) only for text files; ranges, scope and encoding are in `additionalContext` |
@@ -101,7 +102,7 @@ Recording rules: a certificate occurrence brings occurrences of its signature al
 | Protocols | 1 |
 | Related crypto material | 28 |
 | Non-asset mentions | 9 |
-| Verification checks passed | 139 |
+| Verification checks passed | 137 |
 
 ## Certificates
 
@@ -208,11 +209,11 @@ Security and compliance:
 
 | Asset | Name | Type | Size (bits) | Algorithm | Scenario | Protected by | Stored in | Note |
 |---|---|---|---|---|---|---|---|---|
-| `m.root-ca-public-key` | Root CA public key (RSA-4096) | public-key | 4096 | `rsa-4096` | A01 | - | pki/root-ca.crt (PEM block 1 (CERTIFICATE) > subjectPublicKeyInfo); pki/ca-chain.pem (PEM block 2 (CERTIFICATE) > subjectPublicKeyInfo); pki/fullchain.p7b (PKCS#7 certificate 3 > subjectPublicKeyInfo); keystores/truststore.jks (JKS trustedCertEntry 'cbomfuse-test-root-ca' > subjectPublicKeyInfo) | - |
+| `m.root-ca-public-key` | Root CA public key (RSA-4096) | public-key | 4096 | `rsa-4096` | A01 | - | pki/root-ca.crt (PEM block 1 (CERTIFICATE) > subjectPublicKeyInfo); pki/ca-chain.pem (PEM block 2 (CERTIFICATE) > subjectPublicKeyInfo); pki/fullchain.p7b (PEM block 1 (PKCS7) > certificate 3 > subjectPublicKeyInfo); keystores/truststore.jks (JKS trustedCertEntry 'cbomfuse-test-root-ca' > subjectPublicKeyInfo) | - |
 | `m.issuing-ca-private-key` | Issuing CA private key (ECDSA P-384) | private-key | 384 | `ecdsa-p384` | A01 | - | pki/issuing-ca.key (PEM block 1 (EC PRIVATE KEY)) | - |
-| `m.issuing-ca-public-key` | Issuing CA public key (ECDSA P-384) | public-key | 384 | `ecdsa-p384` | A01 | - | pki/issuing-ca.crt (PEM block 1 (CERTIFICATE) > subjectPublicKeyInfo); pki/issuing-ca.key (PEM block 1 (EC PRIVATE KEY) > public key); pki/ca-chain.pem (PEM block 1 (CERTIFICATE) > subjectPublicKeyInfo); pki/fullchain.p7b (PKCS#7 certificate 2 > subjectPublicKeyInfo); keystores/client.p12 (PKCS#12 encryptedData safe > certBag 2 > subjectPublicKeyInfo, encrypted) | - |
+| `m.issuing-ca-public-key` | Issuing CA public key (ECDSA P-384) | public-key | 384 | `ecdsa-p384` | A01 | - | pki/issuing-ca.crt (PEM block 1 (CERTIFICATE) > subjectPublicKeyInfo); pki/issuing-ca.key (PEM block 1 (EC PRIVATE KEY) > public key); pki/ca-chain.pem (PEM block 1 (CERTIFICATE) > subjectPublicKeyInfo); pki/fullchain.p7b (PEM block 1 (PKCS7) > certificate 2 > subjectPublicKeyInfo); keystores/client.p12 (PKCS#12 encryptedData safe > certBag 2 > subjectPublicKeyInfo, encrypted) | - |
 | `m.server-private-key` | TLS server private key (RSA-2048) | private-key | 2048 | `rsa-2048` | A02 | - | pki/server.key (PEM block 1 (RSA PRIVATE KEY)) | - |
-| `m.server-public-key` | TLS server public key (RSA-2048) | public-key | 2048 | `rsa-2048` | A02 | - | pki/server.crt (PEM block 1 (CERTIFICATE) > subjectPublicKeyInfo); pki/server.key (PEM block 1 (RSA PRIVATE KEY) > public key); pki/server.csr (PEM block 1 (CERTIFICATE REQUEST) > subjectPublicKeyInfo); pki/fullchain.p7b (PKCS#7 certificate 1 > subjectPublicKeyInfo) | - |
+| `m.server-public-key` | TLS server public key (RSA-2048) | public-key | 2048 | `rsa-2048` | A02 | - | pki/server.crt (PEM block 1 (CERTIFICATE) > subjectPublicKeyInfo); pki/server.key (PEM block 1 (RSA PRIVATE KEY) > public key); pki/server.csr (PEM block 1 (CERTIFICATE REQUEST) > subjectPublicKeyInfo); pki/fullchain.p7b (PEM block 1 (PKCS7) > certificate 1 > subjectPublicKeyInfo) | - |
 | `m.api-private-key` | API endpoint private key (ECDSA P-256) | private-key | 256 | `ecdsa-p256` | A03 | - | pki/api.key (PEM block 1 (PRIVATE KEY)) | - |
 | `m.api-public-key` | API endpoint public key (ECDSA P-256) | public-key | 256 | `ecdsa-p256` | A03 | - | pki/api.der (DER file > subjectPublicKeyInfo); pki/api.key (PEM block 1 (PRIVATE KEY) > public key) | - |
 | `m.client-private-key` | client svc-reporting private key (ECDSA P-256) | private-key | 256 | `ecdsa-p256` | A09 | PKCS#12 shrouded key bag, PBES2 (PBKDF2-HMAC-SHA256, 20000 iterations; AES-256-CBC) | keystores/client.p12 (PKCS#12 pkcs8ShroudedKeyBag, encrypted) | - |
@@ -281,21 +282,21 @@ Every occurrence, in file order. Nested rows (signature algorithm, public key, P
 | AR-034 | `pki/server.csr` | A02 | `alg:subjectPublicKeyInfo` | `rsa-2048` | 1:1-17:34 | 1 | AR-032 | `PEM block 1 (CERTIFICATE REQUEST) > subjectPublicKeyInfo` | `1.2.840.113549.1.1.1` | PEM | - | `subjectPublicKeyInfo.algorithm 1.2.840.113549.1.1.1` | - |
 | AR-035 | `pki/server.csr` | A02 | `obj:spki` | `m.server-public-key` | 1:1-17:34 | 1 | AR-032 | `PEM block 1 (CERTIFICATE REQUEST) > subjectPublicKeyInfo` | `subjectPublicKeyInfo` | PEM | - | `subjectPublicKeyInfo.subjectPublicKey` | - |
 | AR-036 | `pki/server.csr` | A02 | `alg:signatureAlgorithm` | `sha-256` ^`sha256-with-rsa` | 1:1-17:34 | 2 | AR-032 | `PEM block 1 (CERTIFICATE REQUEST) > signatureAlgorithm` | `1.2.840.113549.1.1.11` | PEM | - | `signatureAlgorithm 1.2.840.113549.1.1.11` | nested-hash |
-| AR-037 | `pki/fullchain.p7b` | A02 | `obj:x509` | `cert.server` | bytes 45-836 | 0 | - | `PKCS#7 certificate 1` | `certificates` | PKCS#7 DER | - | `<certificate 1 of 3, bytes 45-836>` | pkcs7 |
-| AR-038 | `pki/fullchain.p7b` | A02 | `alg:signatureAlgorithm` | `ecdsa-with-sha384` | bytes 45-836 | 1 | AR-037 | `PKCS#7 certificate 1 > signatureAlgorithm` | `1.2.840.10045.4.3.3` | PKCS#7 DER | - | `signatureAlgorithm 1.2.840.10045.4.3.3` | - |
-| AR-039 | `pki/fullchain.p7b` | A02 | `alg:subjectPublicKeyInfo` | `rsa-2048` | bytes 45-836 | 1 | AR-037 | `PKCS#7 certificate 1 > subjectPublicKeyInfo` | `1.2.840.113549.1.1.1` | PKCS#7 DER | - | `subjectPublicKeyInfo.algorithm 1.2.840.113549.1.1.1` | - |
-| AR-040 | `pki/fullchain.p7b` | A02 | `obj:spki` | `m.server-public-key` | bytes 45-836 | 1 | AR-037 | `PKCS#7 certificate 1 > subjectPublicKeyInfo` | `subjectPublicKeyInfo` | PKCS#7 DER | - | `subjectPublicKeyInfo.subjectPublicKey` | - |
-| AR-041 | `pki/fullchain.p7b` | A02 | `alg:signatureAlgorithm` | `sha-384` ^`ecdsa-with-sha384` | bytes 45-836 | 2 | AR-037 | `PKCS#7 certificate 1 > signatureAlgorithm` | `1.2.840.10045.4.3.3` | PKCS#7 DER | - | `signatureAlgorithm 1.2.840.10045.4.3.3` | nested-hash |
-| AR-042 | `pki/fullchain.p7b` | A02 | `obj:x509` | `cert.issuing-ca` | bytes 836-1809 | 0 | - | `PKCS#7 certificate 2` | `certificates` | PKCS#7 DER | - | `<certificate 2 of 3, bytes 836-1809>` | pkcs7 |
-| AR-043 | `pki/fullchain.p7b` | A02 | `alg:signatureAlgorithm` | `sha256-with-rsa` | bytes 836-1809 | 1 | AR-042 | `PKCS#7 certificate 2 > signatureAlgorithm` | `1.2.840.113549.1.1.11` | PKCS#7 DER | - | `signatureAlgorithm 1.2.840.113549.1.1.11` | - |
-| AR-044 | `pki/fullchain.p7b` | A02 | `alg:subjectPublicKeyInfo` | `ecdsa-p384` | bytes 836-1809 | 1 | AR-042 | `PKCS#7 certificate 2 > subjectPublicKeyInfo` | `1.2.840.10045.2.1` | PKCS#7 DER | - | `subjectPublicKeyInfo.algorithm 1.2.840.10045.2.1` | - |
-| AR-045 | `pki/fullchain.p7b` | A02 | `obj:spki` | `m.issuing-ca-public-key` | bytes 836-1809 | 1 | AR-042 | `PKCS#7 certificate 2 > subjectPublicKeyInfo` | `subjectPublicKeyInfo` | PKCS#7 DER | - | `subjectPublicKeyInfo.subjectPublicKey` | - |
-| AR-046 | `pki/fullchain.p7b` | A02 | `alg:signatureAlgorithm` | `sha-256` ^`sha256-with-rsa` | bytes 836-1809 | 2 | AR-042 | `PKCS#7 certificate 2 > signatureAlgorithm` | `1.2.840.113549.1.1.11` | PKCS#7 DER | - | `signatureAlgorithm 1.2.840.113549.1.1.11` | nested-hash |
-| AR-047 | `pki/fullchain.p7b` | A02 | `obj:x509` | `cert.root-ca` | bytes 1809-3172 | 0 | - | `PKCS#7 certificate 3` | `certificates` | PKCS#7 DER | - | `<certificate 3 of 3, bytes 1809-3172>` | pkcs7 |
-| AR-048 | `pki/fullchain.p7b` | A02 | `alg:signatureAlgorithm` | `sha256-with-rsa` | bytes 1809-3172 | 1 | AR-047 | `PKCS#7 certificate 3 > signatureAlgorithm` | `1.2.840.113549.1.1.11` | PKCS#7 DER | - | `signatureAlgorithm 1.2.840.113549.1.1.11` | - |
-| AR-049 | `pki/fullchain.p7b` | A02 | `alg:subjectPublicKeyInfo` | `rsa-4096` | bytes 1809-3172 | 1 | AR-047 | `PKCS#7 certificate 3 > subjectPublicKeyInfo` | `1.2.840.113549.1.1.1` | PKCS#7 DER | - | `subjectPublicKeyInfo.algorithm 1.2.840.113549.1.1.1` | - |
-| AR-050 | `pki/fullchain.p7b` | A02 | `obj:spki` | `m.root-ca-public-key` | bytes 1809-3172 | 1 | AR-047 | `PKCS#7 certificate 3 > subjectPublicKeyInfo` | `subjectPublicKeyInfo` | PKCS#7 DER | - | `subjectPublicKeyInfo.subjectPublicKey` | - |
-| AR-051 | `pki/fullchain.p7b` | A02 | `alg:signatureAlgorithm` | `sha-256` ^`sha256-with-rsa` | bytes 1809-3172 | 2 | AR-047 | `PKCS#7 certificate 3 > signatureAlgorithm` | `1.2.840.113549.1.1.11` | PKCS#7 DER | - | `signatureAlgorithm 1.2.840.113549.1.1.11` | nested-hash |
+| AR-037 | `pki/fullchain.p7b` | A02 | `obj:x509` | `cert.server` | 1:1-69:20 | 0 | - | `PEM block 1 (PKCS7) > certificate 1` | `certificates` | PEM PKCS#7 | - | `certificate 1 of 3 in the PEM PKCS7 block, lines 1-69` | pkcs7 |
+| AR-038 | `pki/fullchain.p7b` | A02 | `obj:x509` | `cert.issuing-ca` | 1:1-69:20 | 0 | - | `PEM block 1 (PKCS7) > certificate 2` | `certificates` | PEM PKCS#7 | - | `certificate 2 of 3 in the PEM PKCS7 block, lines 1-69` | pkcs7 |
+| AR-039 | `pki/fullchain.p7b` | A02 | `obj:x509` | `cert.root-ca` | 1:1-69:20 | 0 | - | `PEM block 1 (PKCS7) > certificate 3` | `certificates` | PEM PKCS#7 | - | `certificate 3 of 3 in the PEM PKCS7 block, lines 1-69` | pkcs7 |
+| AR-040 | `pki/fullchain.p7b` | A02 | `alg:signatureAlgorithm` | `ecdsa-with-sha384` | 1:1-69:20 | 1 | AR-037 | `PEM block 1 (PKCS7) > certificate 1 > signatureAlgorithm` | `1.2.840.10045.4.3.3` | PEM PKCS#7 | - | `signatureAlgorithm 1.2.840.10045.4.3.3` | - |
+| AR-041 | `pki/fullchain.p7b` | A02 | `alg:subjectPublicKeyInfo` | `rsa-2048` | 1:1-69:20 | 1 | AR-037 | `PEM block 1 (PKCS7) > certificate 1 > subjectPublicKeyInfo` | `1.2.840.113549.1.1.1` | PEM PKCS#7 | - | `subjectPublicKeyInfo.algorithm 1.2.840.113549.1.1.1` | - |
+| AR-042 | `pki/fullchain.p7b` | A02 | `obj:spki` | `m.server-public-key` | 1:1-69:20 | 1 | AR-037 | `PEM block 1 (PKCS7) > certificate 1 > subjectPublicKeyInfo` | `subjectPublicKeyInfo` | PEM PKCS#7 | - | `subjectPublicKeyInfo.subjectPublicKey` | - |
+| AR-043 | `pki/fullchain.p7b` | A02 | `alg:signatureAlgorithm` | `sha256-with-rsa` | 1:1-69:20 | 1 | AR-038 | `PEM block 1 (PKCS7) > certificate 2 > signatureAlgorithm` | `1.2.840.113549.1.1.11` | PEM PKCS#7 | - | `signatureAlgorithm 1.2.840.113549.1.1.11` | - |
+| AR-044 | `pki/fullchain.p7b` | A02 | `alg:subjectPublicKeyInfo` | `ecdsa-p384` | 1:1-69:20 | 1 | AR-038 | `PEM block 1 (PKCS7) > certificate 2 > subjectPublicKeyInfo` | `1.2.840.10045.2.1` | PEM PKCS#7 | - | `subjectPublicKeyInfo.algorithm 1.2.840.10045.2.1` | - |
+| AR-045 | `pki/fullchain.p7b` | A02 | `obj:spki` | `m.issuing-ca-public-key` | 1:1-69:20 | 1 | AR-038 | `PEM block 1 (PKCS7) > certificate 2 > subjectPublicKeyInfo` | `subjectPublicKeyInfo` | PEM PKCS#7 | - | `subjectPublicKeyInfo.subjectPublicKey` | - |
+| AR-046 | `pki/fullchain.p7b` | A02 | `alg:signatureAlgorithm` | `sha256-with-rsa` | 1:1-69:20 | 1 | AR-039 | `PEM block 1 (PKCS7) > certificate 3 > signatureAlgorithm` | `1.2.840.113549.1.1.11` | PEM PKCS#7 | - | `signatureAlgorithm 1.2.840.113549.1.1.11` | - |
+| AR-047 | `pki/fullchain.p7b` | A02 | `alg:subjectPublicKeyInfo` | `rsa-4096` | 1:1-69:20 | 1 | AR-039 | `PEM block 1 (PKCS7) > certificate 3 > subjectPublicKeyInfo` | `1.2.840.113549.1.1.1` | PEM PKCS#7 | - | `subjectPublicKeyInfo.algorithm 1.2.840.113549.1.1.1` | - |
+| AR-048 | `pki/fullchain.p7b` | A02 | `obj:spki` | `m.root-ca-public-key` | 1:1-69:20 | 1 | AR-039 | `PEM block 1 (PKCS7) > certificate 3 > subjectPublicKeyInfo` | `subjectPublicKeyInfo` | PEM PKCS#7 | - | `subjectPublicKeyInfo.subjectPublicKey` | - |
+| AR-049 | `pki/fullchain.p7b` | A02 | `alg:signatureAlgorithm` | `sha-384` ^`ecdsa-with-sha384` | 1:1-69:20 | 2 | AR-037 | `PEM block 1 (PKCS7) > certificate 1 > signatureAlgorithm` | `1.2.840.10045.4.3.3` | PEM PKCS#7 | - | `signatureAlgorithm 1.2.840.10045.4.3.3` | nested-hash |
+| AR-050 | `pki/fullchain.p7b` | A02 | `alg:signatureAlgorithm` | `sha-256` ^`sha256-with-rsa` | 1:1-69:20 | 2 | AR-038 | `PEM block 1 (PKCS7) > certificate 2 > signatureAlgorithm` | `1.2.840.113549.1.1.11` | PEM PKCS#7 | - | `signatureAlgorithm 1.2.840.113549.1.1.11` | nested-hash |
+| AR-051 | `pki/fullchain.p7b` | A02 | `alg:signatureAlgorithm` | `sha-256` ^`sha256-with-rsa` | 1:1-69:20 | 2 | AR-039 | `PEM block 1 (PKCS7) > certificate 3 > signatureAlgorithm` | `1.2.840.113549.1.1.11` | PEM PKCS#7 | - | `signatureAlgorithm 1.2.840.113549.1.1.11` | nested-hash |
 | AR-052 | `pki/api.der` | A03 | `obj:x509` | `cert.api` | bytes 0-583 | 0 | - | `DER file` | `Certificate` | DER | - | `<DER certificate, 583 bytes>` | der |
 | AR-053 | `pki/api.der` | A03 | `alg:signatureAlgorithm` | `ecdsa-with-sha384` | bytes 0-583 | 1 | AR-052 | `DER file > signatureAlgorithm` | `1.2.840.10045.4.3.3` | DER | - | `signatureAlgorithm 1.2.840.10045.4.3.3` | - |
 | AR-054 | `pki/api.der` | A03 | `alg:subjectPublicKeyInfo` | `ecdsa-p256` | bytes 0-583 | 1 | AR-052 | `DER file > subjectPublicKeyInfo` | `1.2.840.10045.2.1` | DER | - | `subjectPublicKeyInfo.algorithm 1.2.840.10045.2.1` | - |
@@ -424,7 +425,7 @@ Every PEM armour that does not enclose a decodable object, and every case-insens
 | `pem-preamble` | Free text (subject=/issuer= lines as printed by openssl) precedes each PEM block | AR-014, AR-019 |
 | `pkcs1` | PKCS#1 RSAPrivateKey: the algorithm is implied by the PEM label; modulus and public exponent are stored with the private key | AR-029 |
 | `csr` | PKCS#10 certificate request: signed by the key it asks to have certified | AR-032 |
-| `pkcs7` | PKCS#7 / CMS SignedData with certificates and no signers (.p7b) | AR-037, AR-042, AR-047 |
+| `pkcs7` | PKCS#7 / CMS SignedData with certificates and no signers (.p7b), PEM-armoured as `openssl crl2pkcs7` writes it; the certificates are not addressable inside the base64 body | AR-037, AR-038, AR-039 |
 | `der` | Binary DER without PEM armour; found only by file extension or content sniffing | AR-052, AR-063 |
 | `pkcs8` | PKCS#8 PrivateKeyInfo with its algorithm identifier | AR-057, AR-072 |
 | `crl` | X.509 CRL: signed list of revoked serial numbers | AR-060 |
@@ -446,6 +447,6 @@ Every PEM armour that does not enclose a decodable object, and every case-insens
 
 ## Verification
 
-`_tooling/artifacts.py` parsed every file with cryptography 50.0.1 (OpenSSL 4.0.2 25 Aug 2026) and stopped on the first mismatch. 139 checks passed, among them: every certificate's subject, issuer, serial, validity, signature algorithm and key match the registry and its signature verifies under its issuer (including the SHA-1 and ML-DSA-65 signatures); every copy of a certificate is byte-identical; every private key matches its certificate or public key; the CSR and CRL signatures verify; the encrypted PKCS#8 key opens with the passphrase from `secrets/app.env`, the PKCS#12 file and the JKS digest with `changeit`; the JWT verifies with the HS256 key next to it; the two decoys do not decode. The full list is in `ground-truth.json` (`verification.details`).
+`_tooling/artifacts.py` parsed every file with cryptography 50.0.1 (OpenSSL 4.0.2 25 Aug 2026) and stopped on the first mismatch. 137 checks passed, among them: every certificate's subject, issuer, serial, validity, signature algorithm and key match the registry and its signature verifies under its issuer (including the SHA-1 and ML-DSA-65 signatures); every copy of a certificate is byte-identical; every private key matches its certificate or public key; the CSR and CRL signatures verify; the encrypted PKCS#8 key opens with the passphrase from `secrets/app.env`, the PKCS#12 file and the JKS digest with `changeit`; the JWT verifies with the HS256 key next to it; the two decoys do not decode. The full list is in `ground-truth.json` (`verification.details`).
 
 To regenerate: `cd _tooling && python3 artifacts.py` rewrites this README, `cbom.cdx.json` and `ground-truth.json` from the files; `python3 artifacts.py generate --force` first replaces every key, certificate and secret with new random ones.

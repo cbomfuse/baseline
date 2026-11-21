@@ -96,7 +96,7 @@ FILES = OrderedDict([
                             key="server")),
     ("pki/server.csr", dict(scn="A02", kind="pem", fmt="PKCS#10 CERTIFICATE REQUEST",
                             desc="Certificate signing request for the server key")),
-    ("pki/fullchain.p7b", dict(scn="A02", kind="pkcs7", fmt="PKCS#7 certs-only, DER",
+    ("pki/fullchain.p7b", dict(scn="A02", kind="pem", fmt="PKCS#7 certs-only, PEM",
                                desc="Server certificate, issuing CA and root CA")),
     ("pki/api.der", dict(scn="A03", kind="der-cert", fmt="DER certificate", desc="API endpoint certificate")),
     ("pki/api.key", dict(scn="A03", kind="pem", fmt="PKCS#8 PRIVATE KEY", desc="API endpoint private key",
@@ -245,7 +245,8 @@ NOTES = OrderedDict([
     ("pem-bundle", "Several PEM blocks in one file; a parser that stops at the first block misses the rest"),
     ("pem-preamble", "Free text (subject=/issuer= lines as printed by openssl) precedes each PEM block"),
     ("der", "Binary DER without PEM armour; found only by file extension or content sniffing"),
-    ("pkcs7", "PKCS#7 / CMS SignedData with certificates and no signers (.p7b)"),
+    ("pkcs7", "PKCS#7 / CMS SignedData with certificates and no signers (.p7b), PEM-armoured as `openssl "
+              "crl2pkcs7` writes it; the certificates are not addressable inside the base64 body"),
     ("pkcs12", "Inside a password-protected PKCS#12 file; certificates and key are encrypted (PBES2) and readable "
                "only with the password (changeit)"),
     ("jks", "Inside a Java KeyStore; trusted certificate entries are stored in clear, the file is "
@@ -551,8 +552,10 @@ def generate(force=False):
                           critical=False)
            .sign(keys["server"], hashes.SHA256()))
     files["pki/server.csr"] = csr.public_bytes(serialization.Encoding.PEM)
+    # PEM, as `openssl crl2pkcs7` writes it by default (a DER .p7b makes CBOMKit-Theia 1.1.2 panic and print no
+    # CBOM at all, which would leave the whole case unscored for it)
     files["pki/fullchain.p7b"] = pkcs7.serialize_certificates(
-        [certs["cert.server"], certs["cert.issuing-ca"], certs["cert.root-ca"]], serialization.Encoding.DER)
+        [certs["cert.server"], certs["cert.issuing-ca"], certs["cert.root-ca"]], serialization.Encoding.PEM)
     files["pki/api.der"] = certs["cert.api"].public_bytes(serialization.Encoding.DER)
     files["pki/api.key"] = keys["api"].private_bytes(
         serialization.Encoding.PEM, serialization.PrivateFormat.PKCS8, serialization.NoEncryption())
@@ -878,6 +881,14 @@ class Analysis:
             if label == "CERTIFICATE":
                 cert = x509.load_der_x509_certificate(der)
                 self.x509_cert(cert, rel, scope, span, symbol=label, note=note, encoding="PEM", evidence=evidence)
+            elif label == "PKCS7":
+                certs = pkcs7.load_der_pkcs7_certificates(der)
+                self.check(len(certs) == 3, f"{rel}: PKCS#7 bundle holds 3 certificates")
+                for i, cert in enumerate(certs, 1):
+                    self.x509_cert(cert, rel, f"{scope} > certificate {i}", span, symbol="certificates", note="pkcs7",
+                                   encoding="PEM PKCS#7",
+                                   evidence=f"certificate {i} of {len(certs)} in the PEM PKCS7 block, lines "
+                                            f"{span['start']['line']}-{span['end']['line']}")
             elif label == "CERTIFICATE REQUEST":
                 self.csr(x509.load_der_x509_csr(der), rel, scope, span, evidence)
             elif label == "X509 CRL":
@@ -989,16 +1000,6 @@ class Analysis:
         cert = x509.load_der_x509_certificate(raw)
         self.x509_cert(cert, rel, "DER file", bspan(0, len(raw)), symbol="Certificate", note="der", encoding="DER",
                        evidence=f"<DER certificate, {len(raw)} bytes>")
-
-    def parse_pkcs7(self, rel, raw):
-        certs = pkcs7.load_der_pkcs7_certificates(raw)
-        for n, cert in enumerate(certs, 1):
-            der = cert.public_bytes(serialization.Encoding.DER)
-            off = raw.find(der)
-            self.check(off >= 0, f"{rel}: certificate {n} stored in clear")
-            self.x509_cert(cert, rel, f"PKCS#7 certificate {n}", bspan(off, off + len(der)), symbol="certificates",
-                           note="pkcs7", encoding="PKCS#7 DER",
-                           evidence=f"<certificate {n} of {len(certs)}, bytes {off}-{off + len(der)}>")
 
     def parse_pkcs12(self, rel, raw):
         key, cert, extra = pkcs12.load_key_and_certificates(raw, KEYSTORE_PASSWORD.encode())
@@ -1261,8 +1262,6 @@ def analyse():
             A.parse_pem_file(rel, raw[rel])
         elif kind == "der-cert":
             A.parse_der_cert(rel, raw[rel])
-        elif kind == "pkcs7":
-            A.parse_pkcs7(rel, raw[rel])
         elif kind == "pkcs12":
             A.parse_pkcs12(rel, raw[rel])
         elif kind == "jks":
@@ -1685,8 +1684,10 @@ def readme(A):
     w(table(["Field", "Convention"], [
         ("Text files", "Line and column (1-based, end exclusive), char and byte offsets of the PEM block "
                        "(from its BEGIN line to the end of its END line) or of the configuration value"),
-        ("Binary files", "Byte range only: the whole file for DER, the certificate's DER inside PKCS#7 and JKS, the "
-                         "encrypted blob for PKCS#12 bags, the AlgorithmIdentifier for PBES2 and MAC parameters"),
+        ("Binary files", "Byte range only: the whole file for DER, the certificate's DER inside JKS, the encrypted "
+                         "blob for PKCS#12 bags, the AlgorithmIdentifier for PBES2 and MAC parameters"),
+        ("PEM containers", "The certificates of the PEM-armoured PKCS#7 bundle each occur at the span of its one PEM "
+                           "block, because they are not addressable inside the base64 body"),
         ("Nesting", "0 = object or setting; 1+ = a field inside it (signature algorithm, subject public key, PBES2 "
                     "parameters). Nested occurrences reuse their container's span and name it in `container`"),
         ("Encrypted", "`true` when the object is stored encrypted and is readable only with the documented password"),
